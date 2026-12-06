@@ -23,6 +23,30 @@ def test_split_sections_breadcrumbs_and_code_fences():
     assert secs[2].start_line == 4 and secs[2].end_line == 8
 
 
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_search_skips_front_matter_and_keeps_source_lines(tmp_path, encoding):
+    text = "---\nslug: private-metadata\n# yaml comment\n---\nIntro text.\n# Install\nRun setup.\n"
+    (tmp_path / "guide.md").write_text(text, encoding=encoding)
+    idx = DocsIndex(tmp_path)
+
+    assert idx.search("private-metadata") == []
+    intro = idx.search("intro")[0][1]
+    assert (intro.heading, intro.start_line, intro.end_line, intro.text) == ("", 5, 5, "Intro text.")
+    install = idx.search("setup")[0][1]
+    assert (install.heading, install.start_line, install.end_line) == ("Install", 6, 7)
+    assert idx.read("guide.md", "Install") == "# Install\nRun setup."
+
+
+@pytest.mark.parametrize("text", [
+    "---\nKeep this unclosed block.",
+    "Intro\n---\nKeep this between horizontal rules.\n---",
+])
+def test_unpaired_or_nonleading_delimiters_remain_content(text):
+    section, = split_sections("guide.md", text)
+    assert section.text == text
+    assert section.start_line == 1
+
+
 def test_iter_docs_filters(tmp_path):
     (tmp_path / "a.md").write_text("# A")
     (tmp_path / "b.py").write_text("x")

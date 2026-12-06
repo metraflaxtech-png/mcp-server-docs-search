@@ -57,7 +57,13 @@ def split_sections(path: str, text: str) -> list[Section]:
     lines = text.splitlines()
     sections: list[Section] = []
     stack: list[tuple[int, str]] = []
-    cur_heading, cur_start, buf = "", 1, []
+    body_start = 0
+    if lines and lines[0].removeprefix("\ufeff").rstrip() == "---":
+        for i in range(1, len(lines)):
+            if lines[i].rstrip() == "---":
+                body_start = i + 1
+                break
+    cur_heading, cur_start, buf = "", body_start + 1, []
     in_fence = False
 
     def flush(end: int) -> None:
@@ -65,7 +71,8 @@ def split_sections(path: str, text: str) -> list[Section]:
         if body or cur_heading:
             sections.append(Section(path, cur_heading, cur_start, max(end, cur_start), body))
 
-    for i, line in enumerate(lines, 1):
+    for i in range(body_start + 1, len(lines) + 1):
+        line = lines[i - 1]
         if _FENCE.match(line):
             in_fence = not in_fence
         m = None if in_fence else _HEADING.match(line)
