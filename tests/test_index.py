@@ -45,6 +45,27 @@ def test_search_ranks_the_right_section():
     assert idx.search("ACME_TIMEOUT")[0][1].heading == "Acme Widgets docs > Configuration"
 
 
+def test_search_prefers_heading_match_over_body_mentions(tmp_path):
+    (tmp_path / "a-overview.md").write_text(
+        "# Account overview\n"
+        "Rotate access keys during maintenance. Operators can rotate access keys "
+        "after a staff change or when a service moves across environments.\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "z-guide.md").write_text(
+        "# Rotate access keys\n"
+        "Create a replacement credential before revoking the old one.\n",
+        encoding="utf-8",
+    )
+
+    results = DocsIndex(tmp_path).search("rotate access keys")
+
+    assert [(section.path, section.heading) for _, section in results] == [
+        ("z-guide.md", "Rotate access keys"),
+        ("a-overview.md", "Account overview"),
+    ]
+
+
 def test_search_path_glob_and_no_match():
     idx = DocsIndex(EXAMPLES)
     assert all(s.path.startswith("guides/") for _, s in idx.search("api", 10, "guides/*"))
