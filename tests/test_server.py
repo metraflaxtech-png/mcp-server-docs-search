@@ -157,3 +157,28 @@ def test_stdio_subprocess_roundtrip():
         "Express services", "^^^^^^^^^^^^^^^^", "", "The dawn express skips the junction.",
     ]
     assert "indexed 4 docs" in proc.stderr
+
+
+def test_cli_search_snippet_width(tmp_path: Path, capsys):
+    from docs_search.cli import main
+
+    (tmp_path / "long.md").write_text(
+        "# Guide\n\n" + ("alpha beta gamma delta epsilon " * 12) + "\n",
+        encoding="utf-8",
+    )
+
+    assert main(["search", "alpha", "--root", str(tmp_path), "--format", "json"]) == 0
+    default_rows = json.loads(capsys.readouterr().out)
+    assert len(default_rows[0]["snippet"]) <= 161
+
+    assert main(["search", "alpha", "--root", str(tmp_path), "--format", "json", "--snippet-width", "40"]) == 0
+    narrow_rows = json.loads(capsys.readouterr().out)
+    assert len(narrow_rows[0]["snippet"]) <= 41
+    assert len(narrow_rows[0]["snippet"]) < len(default_rows[0]["snippet"])
+
+    assert main(["search", "alpha", "--root", str(tmp_path), "--snippet-width", "40"]) == 0
+    text_out = capsys.readouterr().out
+    assert len(text_out.splitlines()[1].strip()) <= 41
+
+    assert main(["search", "alpha", "--root", str(tmp_path), "--snippet-width", "0"]) == 2
+    assert "positive integer" in capsys.readouterr().err

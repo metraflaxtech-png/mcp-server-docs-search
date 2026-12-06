@@ -26,6 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("-k", "--top-k", type=int, default=5)
     q.add_argument("--path-glob", default=None, help="Only search docs matching this glob, e.g. 'guides/*' (default: search everything)")
     q.add_argument("--format", choices=["text", "json"], default="text", help="Output format (default: text)")
+    q.add_argument("--snippet-width", type=int, default=160, help="Maximum snippet width in characters (default: 160)")
     r = sub.add_parser("read", help="Read a doc, or one section of it (no MCP client needed)")
     r.add_argument("path", help="Doc path relative to --root")
     r.add_argument("--root", default=".")
@@ -50,6 +51,9 @@ def main(argv: list[str] | None = None) -> int:
         print(text.rstrip("\n") + "\n", end="")
         return 0
     if args.command == "search":
+        if args.snippet_width <= 0:
+            print("error: --snippet-width must be a positive integer", file=sys.stderr)
+            return 2
         hits = index.search(args.query, args.top_k, args.path_glob)
         if args.format == "json":
             print(json.dumps(
@@ -60,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
                         "start_line": sec.start_line,
                         "end_line": sec.end_line,
                         "score": round(score, 2),
-                        "snippet": snippet(sec, args.query, 160),
+                        "snippet": snippet(sec, args.query, args.snippet_width),
                     }
                     for score, sec in hits
                 ],
@@ -72,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         for rank, (score, sec) in enumerate(hits, 1):
             print(f"{rank}. {sec.path}:{sec.start_line}  [{sec.heading or '(top of file)'}]  score={score:.2f}")
-            print(f"   {snippet(sec, args.query, 160)}")
+            print(f"   {snippet(sec, args.query, args.snippet_width)}")
         return 0
     print(f"mcp-server-docs-search: indexed {len(index.doc_paths)} docs, {len(index.sections)} sections under {index.root}", file=sys.stderr)
     serve(index)
