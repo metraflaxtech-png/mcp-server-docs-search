@@ -95,7 +95,7 @@ mcp-server-docs-search read guides/rate-limits.md --root ./docs --heading "Retry
 
 | Tool | Arguments | What it returns |
 | --- | --- | --- |
-| `search_docs` | `query`, `top_k` (default 5), `path_glob` | Ranked sections: `path:start-end [Heading > Sub]`, score, snippet |
+| `search_docs` | `query`, `top_k` (default 5), `path_glob`, `snippet_width` (default 240) | Ranked sections: `path:start-end [Heading > Sub]`, score, snippet |
 | `read_doc` | `path`, optional `heading` | The whole doc, or one section by heading or `Parent > Child` breadcrumb |
 | `list_docs` | optional `path_glob` | Every indexed doc and its section headings |
 

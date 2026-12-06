@@ -21,6 +21,7 @@ TOOLS: list[dict[str, Any]] = [
                 "query": {"type": "string", "description": "Keywords or a natural-language question"},
                 "top_k": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Number of results (default 5)"},
                 "path_glob": {"type": "string", "description": "Only search docs matching this glob, e.g. 'guides/*'"},
+                "snippet_width": {"type": "integer", "minimum": 1, "description": "Maximum character width for each snippet (default 240)"},
             },
             "required": ["query"],
         },
@@ -53,13 +54,19 @@ def call_tool(index: DocsIndex, name: str, args: dict[str, Any]) -> dict[str, An
     try:
         if name == "search_docs":
             query = str(args["query"])
+            raw_width = args.get("snippet_width", 240)
+            if isinstance(raw_width, bool):
+                raise ValueError("snippet_width must be a positive integer")
+            snippet_width = int(raw_width)
+            if snippet_width <= 0:
+                raise ValueError("snippet_width must be a positive integer")
             hits = index.search(query, int(args.get("top_k", 5)), args.get("path_glob"))
             if not hits:
                 return _text("No matching sections.")
             parts = []
             for rank, (score, sec) in enumerate(hits, 1):
                 title = sec.heading or "(top of file)"
-                parts.append(f"{rank}. {sec.path}:{sec.start_line}-{sec.end_line}  [{title}]  score={score:.2f}\n   {snippet(sec, query)}")
+                parts.append(f"{rank}. {sec.path}:{sec.start_line}-{sec.end_line}  [{title}]  score={score:.2f}\n   {snippet(sec, query, width=snippet_width)}")
             return _text("\n".join(parts))
         if name == "read_doc":
             return _text(index.read(str(args["path"]), args.get("heading")))

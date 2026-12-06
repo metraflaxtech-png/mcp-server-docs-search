@@ -35,6 +35,19 @@ def test_search_docs_result_format(index):
     assert text.startswith("1. guides/authentication.md:") and "[Authentication > Rotating keys]" in text
 
 
+def test_search_docs_snippet_width(index):
+    narrow = call(index, "search_docs", {"query": "rotate keys", "top_k": 1, "snippet_width": 40})["result"]["content"][0]["text"]
+    narrow_snippet = narrow.splitlines()[1].strip()
+    assert narrow_snippet.endswith("…") and len(narrow_snippet) <= 42
+
+    wide = call(index, "search_docs", {"query": "rotate keys", "top_k": 1, "snippet_width": 500})["result"]["content"][0]["text"]
+    wide_snippet = wide.splitlines()[1].strip()
+    assert len(wide_snippet) > len(narrow_snippet)
+
+    assert call(index, "search_docs", {"query": "rotate keys", "snippet_width": 0})["result"]["isError"] is True
+    assert call(index, "search_docs", {"query": "rotate keys", "snippet_width": -10})["result"]["isError"] is True
+
+
 def test_read_doc_and_list_docs(index):
     assert "Retry-After" in call(index, "read_doc", {"path": "guides/rate-limits.md", "heading": "Retrying"})["result"]["content"][0]["text"]
     listing = call(index, "list_docs", {})["result"]["content"][0]["text"]
