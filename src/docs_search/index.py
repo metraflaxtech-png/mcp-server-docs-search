@@ -812,6 +812,43 @@ class DocsIndex:
         raise DocsError(f"heading {heading!r} not found in {rel}")
 
 
+_PROTECTED_SPAN = re.compile(r"(`[^`]+`|\*\*[^*]+\*\*)")
+
+
+def _highlight_terms(text: str, terms: list[str], case_sensitive: bool) -> str:
+    if not terms or not text:
+        return text
+    ordered = sorted(set(terms), key=lambda t: (-len(t), t))
+    flags = 0 if case_sensitive else re.IGNORECASE
+    word_re = re.compile(
+        r"(?<![A-Za-z0-9_])(" + "|".join(re.escape(t) for t in ordered) + r")(?![A-Za-z0-9_])",
+        flags,
+    )
+    parts: list[str] = []
+    pos = 0
+    for span in _PROTECTED_SPAN.finditer(text):
+        if span.start() > pos:
+            parts.append(word_re.sub(r"**\1**", text[pos : span.start()]))
+        parts.append(span.group(0))
+        pos = span.end()
+    if pos < len(text):
+        parts.append(word_re.sub(r"**\1**", text[pos:]))
+    return "".join(parts)
+
+
+def _trim_highlighted(text: str, width: int) -> tuple[str, bool]:
+    if len(text) <= width:
+        return text, False
+    cut = text[:width]
+    # Avoid leaving an unclosed `**` bold marker when trimming to width.
+    if cut.count("**") % 2 == 1:
+        last_open = cut.rfind("**")
+        cut = cut[:last_open]
+    elif cut.endswith("*"):
+        cut = cut[:-1]
+    return cut.rstrip(), True
+
+
 def snippet(sec: Section, query: str, width: int = 240,
             case_sensitive: bool = False) -> str:
     """A short excerpt around the first query term in the section."""
@@ -821,4 +858,7 @@ def snippet(sec: Section, query: str, width: int = 240,
     pos = min((haystack.find(t) for t in terms if haystack.find(t) >= 0), default=0)
     start = max(0, pos - width // 3)
     piece = flat[start : start + width]
-    return ("…" if start else "") + piece + ("…" if start + width < len(flat) else "")
+    highlighted = _highlight_terms(piece, terms, case_sensitive)
+    trimmed_piece, trimmed = _trim_highlighted(highlighted, width)
+    more = trimmed or (start + width < len(flat))
+    return ("…" if start else "") + trimmed_piece + ("…" if more else "")

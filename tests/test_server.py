@@ -207,7 +207,7 @@ def test_cli_search_rst(capsys):
     summary, result, excerpt = capsys.readouterr().out.splitlines()
     assert summary == "Showing 1 of 1 hits"
     assert result.startswith("1. timetable.rst:11  [Timetable > Weekdays > Express services]")
-    assert excerpt.strip() == "The dawn express skips the junction."
+    assert excerpt.strip() == "The dawn express skips the **junction**."
 
 
 def test_cli_read_whole_file(capsys):

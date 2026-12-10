@@ -81,7 +81,7 @@ heading delimiter lines and trimmed whitespace, includes retained code, and is
 neither a raw file byte count nor a model token estimate. The counts above are
 for `examples/docs`.
 
-Search text and `search_docs` report `Showing N of M hits` before the ranked results. The total counts matching sections after `path_glob` and `min_score` filtering, before the `top_k` limit; ranking and hit records are unchanged. MCP also exposes the count as `structuredContent.total_hits` (including zero when no sections match).
+Search text and `search_docs` report `Showing N of M hits` before the ranked results, highlighting matched query terms in snippets as `**term**` (leaving inline code spans untouched). The total counts matching sections after `path_glob` and `min_score` filtering, before the `top_k` limit; ranking and hit records are unchanged. MCP also exposes the count as `structuredContent.total_hits` (including zero when no sections match).
 
 For scripts and editor integrations, `search --format json` returns an object with `total_hits` and `hits`. Each hit keeps `path`, `heading`, `start_line`, `end_line`, `score`, and `snippet`. No matches returns `{"total_hits": 0, "hits": []}` and exits with status 1.
 
