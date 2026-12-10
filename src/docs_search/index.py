@@ -652,6 +652,8 @@ class DocsIndex:
         self.df_case: Counter = Counter()
         self.avgdl = 0.0
         self._signature: tuple = ()
+        self._file_sigs: dict[str, tuple[int, int]] = {}
+        self._file_sections: dict[str, list[Section]] = {}
         self.refresh(on_skip=on_skip)
 
     def _current_signature(self, on_skip: Callable[[str, str], None] | None = None) -> tuple:
@@ -667,29 +669,59 @@ class DocsIndex:
             sig.append((rel, st.st_mtime_ns, st.st_size))
         return tuple(sig)
 
+    def _parse_file(self, rel: str) -> list[Section]:
+        text = (self._base / rel).read_text(encoding="utf-8", errors="replace")
+        parsed: list[Section] = []
+        for sec in split_sections(rel, text):
+            toks = tokenize(sec._search_text) + tokenize(sec.heading) * self.HEADING_WEIGHT + tokenize(Path(rel).stem)
+            sec.tf = Counter(toks)
+            toks_case = (tokenize(sec._search_text, True)
+                         + tokenize(sec.heading, True) * self.HEADING_WEIGHT
+                         + tokenize(Path(rel).stem, True))
+            sec.tf_case = Counter(toks_case)
+            sec.length = len(toks)
+            parsed.append(sec)
+        return parsed
+
     def refresh(self, force: bool = False, on_skip: Callable[[str, str], None] | None = None) -> bool:
         """Rebuild if any doc was added, removed, or modified. Returns True if rebuilt."""
         sig = self._current_signature(on_skip=on_skip)
         if sig == self._signature and not force:
             return False
+        new_sigs = {rel: (mtime_ns, size) for rel, mtime_ns, size in sig}
+        if force:
+            self.df.clear()
+            self.df_case.clear()
+            self._file_sigs.clear()
+            self._file_sections.clear()
+        else:
+            for removed in [rel for rel in self._file_sections if rel not in new_sigs]:
+                for sec in self._file_sections.pop(removed):
+                    self.df.subtract(sec.tf.keys())
+                    self.df_case.subtract(sec.tf_case.keys())
+                self._file_sigs.pop(removed, None)
+
         sections: list[Section] = []
-        for rel, _, _ in sig:
-            text = (self._base / rel).read_text(encoding="utf-8", errors="replace")
-            for sec in split_sections(rel, text):
-                toks = tokenize(sec._search_text) + tokenize(sec.heading) * self.HEADING_WEIGHT + tokenize(Path(rel).stem)
-                sec.tf = Counter(toks)
-                toks_case = (tokenize(sec._search_text, True)
-                             + tokenize(sec.heading, True) * self.HEADING_WEIGHT
-                             + tokenize(Path(rel).stem, True))
-                sec.tf_case = Counter(toks_case)
-                sec.length = len(toks)
-                sections.append(sec)
+        for rel, mtime_ns, size in sig:
+            file_sig = (mtime_ns, size)
+            if not force and self._file_sigs.get(rel) == file_sig and rel in self._file_sections:
+                file_secs = self._file_sections[rel]
+            else:
+                if rel in self._file_sections:
+                    for old_sec in self._file_sections[rel]:
+                        self.df.subtract(old_sec.tf.keys())
+                        self.df_case.subtract(old_sec.tf_case.keys())
+                file_secs = self._parse_file(rel)
+                for new_sec in file_secs:
+                    self.df.update(new_sec.tf.keys())
+                    self.df_case.update(new_sec.tf_case.keys())
+                self._file_sigs[rel] = file_sig
+                self._file_sections[rel] = file_secs
+            sections.extend(file_secs)
+
+        self.df = +self.df
+        self.df_case = +self.df_case
         self.sections = sections
-        self.df = Counter()
-        self.df_case = Counter()
-        for sec in sections:
-            self.df.update(sec.tf.keys())
-            self.df_case.update(sec.tf_case.keys())
         self.avgdl = (sum(s.length for s in sections) / len(sections)) if sections else 0.0
         self._signature = sig
         return True
