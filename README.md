@@ -15,9 +15,8 @@ Your agent should read *your* docs before it guesses. Point this server at a `do
 ## Quick start (under a minute)
 
 ```bash
-pipx install mcp-server-docs-search
-# or run it without installing: uvx mcp-server-docs-search --help
-# or the latest main: pipx install git+https://github.com/metraflaxtech-png/mcp-server-docs-search.git
+pipx install git+https://github.com/metraflaxtech-png/mcp-server-docs-search.git
+# or: uvx --from git+https://github.com/metraflaxtech-png/mcp-server-docs-search.git mcp-server-docs-search --help
 ```
 
 **Claude Code**
