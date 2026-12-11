@@ -1,0 +1,33 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.metraflaxtech-png/mcp-server-docs-search",
+  "title": "Docs Search",
+  "description": "Search local Markdown docs with BM25. Section-level hits with line numbers, no API keys.",
+  "repository": {
+    "url": "https://github.com/metraflaxtech-png/mcp-server-docs-search",
+    "source": "github"
+  },
+  "version": "0.4.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "mcp-server-docs-search",
+      "version": "0.4.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve"
+        },
+        {
+          "type": "named",
+          "name": "--root",
+          "value": "./docs",
+          "description": "Folder or file of Markdown docs to index"
+        }
+      ]
+    }
+  ]
+}
