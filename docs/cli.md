@@ -4,7 +4,8 @@ Every MCP tool can also be run from the terminal. The quick start and example ou
 
 To inspect the index, run `mcp-server-docs-search list --root ./docs`. It prints
 each document path and its headings. Use `--path-glob 'guides/*'` to select paths,
-repeat `--exclude` to skip files, or add `--format json` for an array of
+repeat `--exclude` to skip files, repeat `--ext` to index non-default extensions
+(e.g. `--ext .adoc`, same as `search`), or add `--format json` for an array of
 `{path, headings}` objects (an empty index returns `[]`).
 
 Use `mcp-server-docs-search stats --root ./docs` for a summary without listing paths:
@@ -17,7 +18,8 @@ Characters: 927
 
 Add `--format json` for `{"documents": 4, "sections": 14, "characters": 927}`.
 `--root` accepts a directory or one supported file; repeat `--exclude` as with
-search. Empty or fully excluded indexes succeed with zero counts. Each call
+search, and repeat `--ext` to include non-default extensions in the counts.
+Empty or fully excluded indexes succeed with zero counts. Each call
 refreshes the index before counting. `characters` counts Unicode characters in
 stored section text after section splitting and text cleanup; it excludes
 heading delimiter lines and trimmed whitespace, includes retained code, and is

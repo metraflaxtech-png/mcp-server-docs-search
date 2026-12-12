@@ -56,6 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
     listing = sub.add_parser("list", help="List indexed documents and their headings")
     listing.add_argument("--root", default=".")
     listing.add_argument("--exclude", action="append", default=None)
+    listing.add_argument("--ext", action="append", default=None, help="File extension to index, e.g. .adoc (repeatable)")
     listing.add_argument("--path-glob", help="Only list documents matching this glob")
     listing.add_argument("--format", choices=["text", "json"], default="text")
     listing.add_argument("--verbose", action="store_true", help="Report skipped files and directories on stderr")
@@ -63,6 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
     stats = sub.add_parser("stats", help="Summarize indexed documents, sections and characters")
     stats.add_argument("--root", default=".")
     stats.add_argument("--exclude", action="append", default=None)
+    stats.add_argument("--ext", action="append", default=None, help="File extension to index, e.g. .adoc (repeatable)")
     stats.add_argument("--format", choices=["text", "json"], default="text")
     stats.add_argument("--max-file-bytes", type=int, default=MAX_FILE_BYTES, metavar="N", help=f"Maximum file size in bytes to index (default: {MAX_FILE_BYTES})")
     return p
