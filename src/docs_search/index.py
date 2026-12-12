@@ -552,7 +552,10 @@ def iter_docs(
     exclude: list[str] | None = None,
     extensions: Iterable[str] | None = None,
     on_skip: Callable[[str, str], None] | None = None,
+    max_file_bytes: int = MAX_FILE_BYTES,
 ) -> list[str]:
+    if max_file_bytes <= 0:
+        raise DocsError(f"max_file_bytes must be positive, got {max_file_bytes}")
     exts = normalize_extensions(extensions)
     root = root.resolve()
     if root.is_file():
@@ -568,7 +571,7 @@ def iter_docs(
                 on_skip(name, "excluded")
             return []
         try:
-            if root.stat().st_size > MAX_FILE_BYTES:
+            if root.stat().st_size > max_file_bytes:
                 if on_skip:
                     on_skip(name, "too large")
                 return []
@@ -610,7 +613,7 @@ def iter_docs(
                     on_skip(rel, "excluded")
                 continue
             try:
-                if full.stat().st_size > MAX_FILE_BYTES:
+                if full.stat().st_size > max_file_bytes:
                     if on_skip:
                         on_skip(rel, "too large")
                     continue
@@ -635,7 +638,11 @@ class DocsIndex:
         exclude: list[str] | None = None,
         extensions: Iterable[str] | None = None,
         on_skip: Callable[[str, str], None] | None = None,
+        max_file_bytes: int = MAX_FILE_BYTES,
     ) -> None:
+        if max_file_bytes <= 0:
+            raise DocsError(f"max_file_bytes must be positive, got {max_file_bytes}")
+        self.max_file_bytes = max_file_bytes
         self.extensions = normalize_extensions(extensions)
         self.root = root.resolve()
         if not self.root.exists():
@@ -664,7 +671,7 @@ class DocsIndex:
         elif not self.root.is_dir():
             return ()
         sig = []
-        for rel in iter_docs(self.root, self.exclude, self.extensions, on_skip=on_skip):
+        for rel in iter_docs(self.root, self.exclude, self.extensions, on_skip=on_skip, max_file_bytes=self.max_file_bytes):
             st = (self._base / rel).stat()
             sig.append((rel, st.st_mtime_ns, st.st_size))
         return tuple(sig)
