@@ -8,6 +8,8 @@
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)
 ![MCP](https://img.shields.io/badge/MCP-stdio%20server-8A2BE2)
 [![metraflaxtech-png/mcp-server-docs-search MCP server](https://glama.ai/mcp/servers/metraflaxtech-png/mcp-server-docs-search/badges/score.svg)](https://glama.ai/mcp/servers/metraflaxtech-png/mcp-server-docs-search)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-metraflaxtech-png-mcp-server-docs-search-881bcc52/badge.svg)](https://www.tensorblock.co/mcp/servers/github-metraflaxtech-png-mcp-server-docs-search-881bcc52)
+
 
 Your agent should read *your* docs before it guesses. Point this server at a `docs/` folder (or the whole repo) and the agent gets four tools: search the docs, read one section, list what exists, and summarize the index (`index_stats`). Results are **sections** (split at headings), so the agent pulls 10 relevant lines instead of a 600-line page.
 
