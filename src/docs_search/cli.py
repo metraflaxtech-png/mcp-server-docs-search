@@ -57,6 +57,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--source-refs", action="store_true", help="Include exact references for read --source-ref")
     q.add_argument("--case-sensitive", action="store_true", help="Match query terms with exact case (default: case-insensitive)")
     q.add_argument("--snippet-width", type=int, default=160, help="Maximum snippet width in characters (default: 160)")
+    q.add_argument("--no-snippet", action="store_true", help="Omit snippets from search output (paths, headings and line numbers only)")
     r = sub.add_parser("read", help="Read a doc, or one section of it (no MCP client needed)")
     r.add_argument("path", help="Doc path relative to a directory root, or the selected file's basename")
     r.add_argument("--root", default=".")
@@ -154,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
                         "start_line": sec.start_line,
                         "end_line": sec.end_line,
                         "score": round(score, 2),
-                        "snippet": snippet(sec, args.query, args.snippet_width, case_sensitive=args.case_sensitive),
+                        **({} if args.no_snippet else {"snippet": snippet(sec, args.query, args.snippet_width, case_sensitive=args.case_sensitive)}),
                         **({"source_ref": sec.source_ref} if args.source_refs else {}),
                     }
                     for score, sec in hits
@@ -168,7 +169,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Showing {len(hits)} of {total} hits")
         for rank, (score, sec) in enumerate(hits, 1):
             print(f"{rank}. {sec.path}:{sec.start_line}  [{sec.heading or '(top of file)'}]  score={score:.2f}")
-            print(f"   {snippet(sec, args.query, args.snippet_width, case_sensitive=args.case_sensitive)}")
+            if not args.no_snippet:
+                print(f"   {snippet(sec, args.query, args.snippet_width, case_sensitive=args.case_sensitive)}")
             if args.source_refs:
                 print(f"   source_ref: {sec.source_ref}")
         return 0

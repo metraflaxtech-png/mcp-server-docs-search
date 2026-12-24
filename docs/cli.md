@@ -51,7 +51,7 @@ mcp-server-docs-search search "api keys" --root ./docs --path-glob "guides/*"
 
 It works with both `--format text` and `--format json`. A glob that matches nothing prints `No matching sections.` (or `{"total_hits": 0, "hits": []}` with `--format json`) and exits with status 1.
 
-Use `--snippet-width` (default `160`) to control the maximum snippet length in both `--format text` and `--format json`.
+Use `--snippet-width` (default `160`) to control the maximum snippet length in both `--format text` and `--format json`. Add `--no-snippet` to omit snippets entirely (paths, headings and line numbers only); with `--format json` the `snippet` key is left out of each hit. Combining `--no-snippet` with `--snippet-width` is accepted and the width is ignored.
 
 Search is case-insensitive by default. Add `--case-sensitive` (or `case_sensitive: true` on `search_docs`) to match query terms with exact case, so `AND` the operator does not match `and` in prose:
 
