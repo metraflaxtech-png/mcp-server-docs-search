@@ -30,7 +30,13 @@ _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _LIST_ITEM = re.compile(r"( {0,3})([-+*]|([0-9]{1,9})[.)])(?:( +)|$)")
 _BLOCK_QUOTE = re.compile(r" {0,3}> ?")
 _THEMATIC_BREAK = re.compile(r" {0,3}(?P<marker>[-*_])(?: *(?P=marker)){2,} *$")
-_SETEXT = re.compile(r"^ {0,3}(=+|-+)\s*$")
+# Common single-line link definitions can precede a list without a blank line.
+_ESCAPED_PUNCTUATION = re.compile(r"\\[" + re.escape(punctuation) + "]")
+_LINK_DEFINITION = re.compile(
+    r" {0,3}\[(?!\s*\])[^\[\]]{1,999}\]:[ \t]*(?:<[^<>]*>|(?P<bare>(?!<)[^\x00-\x20\x7f]+))"
+    r"""(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*"""
+)
+_SETEXT = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
 _RST_ADORNMENT = re.compile(rf"([{re.escape(punctuation)}])\1*")
 
 
@@ -158,6 +164,26 @@ def _html_block_ended(text: str, end: str) -> bool:
     return end in text
 
 
+def _is_link_definition(text: str) -> bool:
+    if not text.startswith(("[", " ")):
+        return False
+    # Mask pairs left to right so escaped delimiters are literal, even when
+    # preceded by additional backslashes. Keep the raw label length intact.
+    match = _LINK_DEFINITION.fullmatch(_ESCAPED_PUNCTUATION.sub("xx", text))
+    if not match:
+        return False
+    # Only bare destinations require balanced, unescaped parentheses.
+    depth = 0
+    for char in match.group("bare") or "":
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            if not depth:
+                return False
+            depth -= 1
+    return depth == 0
+
+
 def _nonparagraph_block(text: str) -> bool:
     return bool(_THEMATIC_BREAK.fullmatch(text)
                 or re.match(r"^ {0,3}(?:#{1,6}(?:\s|$)|>|<!--)", text)
@@ -166,7 +192,8 @@ def _nonparagraph_block(text: str) -> bool:
 
 
 def _interrupts_paragraph(text: str, following_list: bool) -> bool:
-    if _nonparagraph_block(text) or _SETEXT.fullmatch(text):
+    # Lazy continuations cannot be Setext underlines. Thematic breaks still interrupt.
+    if _nonparagraph_block(text):
         return True
     marker = _LIST_ITEM.match(text)
     return marker is not None and _can_start_list(marker, len(text.rstrip()), True, following_list)
@@ -200,7 +227,7 @@ def _container_content(
     paragraph lines retain the stack without walking its unconsumed suffix.
     """
     expanded = line.expandtabs(4)
-    if not expanded.strip():
+    if not expanded.strip(" "):
         # Blank lines may omit list indentation, but cannot omit quote markers.
         # Cache the first quote so empty lines do not repeatedly walk deep lists.
         first_quote = containers[-1].first_quote if containers else None
@@ -212,7 +239,7 @@ def _container_content(
         if ended:
             del containers[first_quote:]
         return "", ended, False
-    content_end = len(expanded.rstrip())
+    content_end = len(expanded.rstrip(" "))
     pos = 0
     ended = False
     for depth, container in enumerate(containers):
@@ -363,34 +390,59 @@ def _visible_source(lines: list[str], *, markdown_fences: bool) -> tuple[list[st
     containers: list[_Container] = []
     paragraph = False
     in_comment = False
+    standalone_comment = False
+    hidden_fence = None
 
     for line in lines:
         # Inspect the original line once: stripping comments must not create a fence.
         following = fence
         content = line
         html_line = False
-        if markdown_fences and (not in_comment or html_end is not None):
-            content, ended, paragraph = _container_content(
-                line, containers, paragraph, literal=fence is not None or html_end is not None
+        hidden_code = False
+        continued = False
+        if markdown_fences:
+            content, ended, continued = _container_content(
+                line, containers, paragraph,
+                literal=in_comment or fence is not None or html_end is not None,
             )
             if ended:
                 fence = None
                 html_end = None
+                hidden_fence = None
+                standalone_comment = False
+            # A hidden list can introduce a fence on a later line. Parse new
+            # prefixes only outside literal blocks and lazy continuations.
+            if (in_comment and not standalone_comment and not continued and not ended
+                    and hidden_fence is None and html_end is None
+                    and (_LIST_ITEM.match(content) or _BLOCK_QUOTE.match(content))):
+                prefixes: list[_Container] = []
+                content, _, _ = _container_content(content, prefixes, paragraph)
+                for prefix in prefixes:
+                    _push_container(containers, prefix.indent, quote=prefix.quote, empty=prefix.empty)
+                if prefixes:
+                    paragraph = False
+            # Preserve lazy prose through inline comments, until a blank line
+            # or a container boundary. Literal lines otherwise end paragraphs.
+            if not in_comment or html_end is not None or ended or not content.strip(" \t"):
+                paragraph = continued
+            # A replacement item can start an HTML block even in hidden text.
+            # A fence inside an inline comment shields example tags, but must
+            # never suppress the comment closer or escape into visible text.
+            if fence is None and html_end is None and not standalone_comment:
+                if in_comment:
+                    previous = hidden_fence
+                    hidden_fence = _next_fence(content, hidden_fence)
+                    hidden_code = previous is not None or hidden_fence is not None
+                if not hidden_code:
+                    html_end = _html_block_start(content, paragraph)
             if html_end is not None:
                 html_line = True
+                paragraph = False
                 if _html_block_ended(content, html_end):
                     html_end = None
                 following = None
-            else:
-                if fence is None:
-                    html_end = _html_block_start(content, paragraph)
-                if html_end is not None:
-                    html_line = True
-                    if _html_block_ended(content, html_end):
-                        html_end = None
-                    following = None
-                else:
-                    following = _next_fence(content, fence)
+            elif not in_comment:
+                following = _next_fence(content, fence)
         fenced = fence is not None or following is not None
         fence = following
         fences.append(fenced)
@@ -400,7 +452,7 @@ def _visible_source(lines: list[str], *, markdown_fences: bool) -> tuple[list[st
             continue
         current = line
         was_in_comment = in_comment
-        # A line that is entirely inside a multi-line comment.
+        closed_comment = False
         while True:
             if in_comment:
                 end = current.find("-->")
@@ -408,6 +460,7 @@ def _visible_source(lines: list[str], *, markdown_fences: bool) -> tuple[list[st
                     current = ""
                     break
                 in_comment = False
+                closed_comment = True
                 current = current[end + 3 :]
                 # Anything after the closing marker is normal text again.
                 continue
@@ -419,12 +472,32 @@ def _visible_source(lines: list[str], *, markdown_fences: bool) -> tuple[list[st
                 in_comment = True
                 current = current[:start]
                 break
+            closed_comment = True
             current = current[:start] + current[end + 3 :]
         visible.append(current)
-        if current.strip():
+        # A replacement item can open a block on a later line while the
+        # preceding comment still hides text. Keep it until the first close.
+        if closed_comment:
+            hidden_fence = None
+        if in_comment and not standalone_comment and not html_line and not hidden_code and not closed_comment:
+            standalone_comment = re.match(r" {0,3}<!--", content) is not None
+        if standalone_comment:
+            # A standalone comment is a block through its closing line. Hidden
+            # text inside this block cannot start a lazy continuation.
+            standalone_comment = in_comment and not closed_comment
+            paragraph = False
+        elif hidden_code and not current.strip():
+            paragraph = False
+        elif was_in_comment and continued:
+            # A lazy continuation cannot be a Setext underline.
+            paragraph = True
+        elif current.strip() or was_in_comment:
+            # A closing line can resume inline prose even after a hidden heading.
             indented_code = not paragraph and content.startswith("    ")
-            paragraph = (bool(content.strip()) and not html_line and not indented_code
-                         and not _nonparagraph_block(content) and not _SETEXT.fullmatch(content))
+            paragraph = (bool(content.strip(" \t")) and not html_line and not indented_code
+                         and not _nonparagraph_block(content)
+                         and not (paragraph and _SETEXT.fullmatch(content))
+                         and not (not paragraph and _is_link_definition(content)))
         elif not was_in_comment:
             paragraph = False
 

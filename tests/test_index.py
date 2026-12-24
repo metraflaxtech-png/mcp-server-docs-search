@@ -1006,3 +1006,292 @@ def test_empty_quoted_item_that_acquires_content_survives_later_blank(tmp_path):
     idx = DocsIndex(tmp_path)
     assert idx.search('hiddenneedle python') == []
     assert idx.search('visibleprose')
+
+
+@pytest.mark.parametrize("prefix, opener, closer", [
+    ("===\n2. Not a list", "   ", ""),
+    ("Title\n===\n2. Example", "   ", "     "),
+    ("[ref]: /url\n2. Example", "   ", "     "),
+    ('[ref]: <a b> "Title"\n2. Example', "   ", "     "),
+    ("Intro\n[ref]: /url\n2. Not a list", "   ", ""),
+    ("- <!-- note\n-->", "  ", ""),
+    ("- <!-- note\n  -->", "  ", "    "),
+    ("- Item <!-- note\nunindented\n  -->", "    ", "    "),
+    ("- Item <!-- note\nunindented\n  -->", "  ", "    "),
+    ("[ref]: /url(unclosed\n2. Not a list", "   ", ""),
+    ("[ref]: /url)(\n2. Not a list", "   ", ""),
+    ("[ref]: /url(a(b))\n2. Example", "   ", "     "),
+    ("[ref]: /url\\(\n2. Example", "   ", "     "),
+    ("[ref]: /url\\\\(\n2. Not a list", "   ", ""),
+])
+def test_fence_context_after_block_boundaries(tmp_path, prefix, opener, closer):
+    _assert_fence_context(tmp_path, prefix, opener, closer)
+
+
+def _assert_fence_context(tmp_path, prefix, opener, closer):
+    text = f"# Guide\n{prefix}\n{opener}```\n{opener}hiddenneedle\n{closer}```\n# Later\nproseword\n"
+    (tmp_path / "guide.md").write_text(text)
+    idx = DocsIndex(tmp_path)
+    assert idx.search("hiddenneedle") == []
+    assert idx.search("proseword")[0][1].heading == "Later"
+    assert idx.read("guide.md", "Later") == "# Later\nproseword"
+
+
+@pytest.mark.parametrize("line, definition", [
+    (r"[ref\]: /url", False),
+    (r"[ref\\]: /url", True),
+    (r"[a\]b]: /url", True),
+    (r"[ref]: <url\>", False),
+    (r"[ref]: <url\>>", True),
+    (r'[ref]: /url "Title\"', False),
+    (r'[ref]: /url "Title\"" ', True),
+    (r"[ref]: /url 'Title\'", False),
+    (r"[ref]: /url (Title\)", False),
+    (r"[ref]: /url (Title\))", True),
+    (r"[ref]: /url\ ", True),
+])
+def test_reference_delimiters_and_fence_context(tmp_path, line, definition):
+    closer = "     " if definition else ""
+    _assert_fence_context(tmp_path, line + "\n2. Item", "   ", closer)
+
+
+@pytest.mark.parametrize("indent", [0, 3, 4, 5])
+def test_quoted_list_comment_indentation_boundary(tmp_path, indent):
+    prefix = "> - Item\n>   " + " " * indent + "<!-- note\n> lazy\n>   -->"
+    opener = ">     " if indent >= 4 else ">   "
+    closer = ">     " if indent >= 4 else "> "
+    _assert_fence_context(tmp_path, prefix, opener, closer)
+
+
+@pytest.mark.parametrize("line", ["=", "===", " === ", "--", "> ==="])
+def test_lazy_underlines_in_inline_comments_preserve_list_context(tmp_path, line):
+    quote = "> " if line.startswith(">") else ""
+    prefix = f"{quote}- Item <!-- note\n{line}\n{quote}  -->"
+    _assert_fence_context(tmp_path, prefix, quote + "  ", quote + "    ")
+
+
+@pytest.mark.parametrize("line", ["---", "# Heading"])
+def test_interrupting_comment_lines_still_end_list_context(tmp_path, line):
+    _assert_fence_context(tmp_path, f"- Item <!-- note\n{line}\n  -->", "  ", "")
+
+
+@pytest.mark.parametrize("other", ["- Other", "1. Other", "- Other\n- More"])
+def test_comment_sibling_allows_lazy_closing_line(tmp_path, other):
+    indent = "   " if other.startswith("1.") else "  "
+    _assert_fence_context(tmp_path, f"- <!-- note\n{other}\n-->", indent, indent + "  ")
+
+
+@pytest.mark.parametrize("other", ["- # Heading", "- ---", "- ", "- [ref]: /url", "- Other\n"])
+def test_nonparagraph_sibling_cannot_keep_lazy_closing_line(tmp_path, other):
+    _assert_fence_context(tmp_path, f"- <!-- note\n{other}\n-->", "  ", "")
+
+
+@pytest.mark.parametrize("opener", ["  ", "    "])
+@pytest.mark.parametrize("quote", ["", "> "])
+def test_new_paragraph_in_inline_comment_keeps_lazy_list_context(tmp_path, opener, quote):
+    prefix = "\n".join(quote + line for line in ["- Item <!-- note", "", "  continued", "lazy", "  -->"])
+    _assert_fence_context(tmp_path, prefix, quote + opener, quote + "    ")
+
+
+@pytest.mark.parametrize("line", ["  # Heading", "      indented code", "  ---", "  [ref]: /url"])
+def test_nonparagraph_after_blank_comment_line_drops_lazy_list_context(tmp_path, line):
+    prefix = f"- Item <!-- note\n\n{line}\nlazy\n  -->"
+    _assert_fence_context(tmp_path, prefix, "  ", "")
+
+
+@pytest.mark.parametrize("quote", ["", "> "])
+@pytest.mark.parametrize("middle", ["", "  hidden prose\n", "\n  more prose\n"])
+def test_standalone_comment_does_not_start_lazy_paragraph(tmp_path, quote, middle):
+    lines = f"- <!-- note\n{middle}  -->\nordinary paragraph"
+    prefix = "\n".join(quote + line for line in lines.splitlines())
+    _assert_fence_context(tmp_path, prefix, quote + "   ", quote)
+
+
+@pytest.mark.parametrize("line", [
+    "continued", "   continued", "# Heading", "    indented code", "[ref]: /url",
+])
+def test_inline_comment_resumes_root_prose_after_blank(tmp_path, line):
+    prefix = f"Intro <!-- note\n\n{line}\n-->\n2. Not a list"
+    _assert_fence_context(tmp_path, prefix, "   ", "")
+
+
+@pytest.mark.parametrize("line", ["# Heading", "    indented code", "[ref]: /url"])
+def test_inline_closer_prevents_list_indented_fence_close(tmp_path, line):
+    # The closing marker starts prose, so 2. cannot interrupt it with a list.
+    # Five spaces are too many to close a root fence.
+    prefix = f"Intro <!-- note\n\n{line}\n-->\n2. Not a list"
+    text = f"# Guide\n{prefix}\n   ```\n   hiddenneedle\n     ```\n# Later\nproseword\n"
+    (tmp_path / "guide.md").write_text(text)
+    idx = DocsIndex(tmp_path)
+    assert idx.search("hiddenneedle") == []
+    assert idx.search("proseword") == []
+
+
+@pytest.mark.parametrize("first", [
+    "<!-- first --> <!-- second",
+    "<!-- first --><!-- second",
+    "   <!-- first --> <!-- second --> <!-- third",
+    "<!-- first\n--> <!-- second",
+    "Intro <!-- first --> <!-- second",
+])
+def test_later_comment_opener_is_inline(tmp_path, first):
+    prefix = f"{first}\n--> visible paragraph\n2. Not a list"
+    _assert_fence_context(tmp_path, prefix, "   ", "")
+
+
+@pytest.mark.parametrize("first", ["<!-- first", "   <!-- first", "<!-- first <!-- second"])
+def test_initial_comment_remains_standalone_until_first_close(tmp_path, first):
+    prefix = f"{first}\n--> still part of the block\n2. List"
+    _assert_fence_context(tmp_path, prefix, "   ", "     ")
+
+
+@pytest.mark.parametrize("quote", ["", "> "])
+@pytest.mark.parametrize("marker", ["- ", "1. "])
+@pytest.mark.parametrize("first", ["- <!-- first", "- Intro <!-- first"])
+def test_replacement_item_restarts_standalone_comment(tmp_path, first, marker, quote):
+    indent = " " * len(marker)
+    lines = [first, marker + "<!-- second", indent + "hidden", indent + "-->", "ordinary paragraph"]
+    prefix = "\n".join(quote + line for line in lines)
+    _assert_fence_context(tmp_path, prefix, quote + "   ", quote)
+
+
+@pytest.mark.parametrize("marker", ["- ", "1. "])
+def test_inline_comment_in_replacement_item_keeps_lazy_prose(tmp_path, marker):
+    indent = " " * len(marker)
+    prefix = f"- <!-- first\n{marker}Intro <!-- second\n{indent}hidden\n{indent}-->\nordinary paragraph"
+    _assert_fence_context(tmp_path, prefix, indent + "  ", indent + "  ")
+
+
+@pytest.mark.parametrize("opening, end", [("<div>", ""), ("<pre>", "</pre>")])
+def test_comment_opened_inside_html_does_not_extend_block(tmp_path, opening, end):
+    prefix = f"{opening}\n<!-- note\n{end}\n--> visible paragraph\n2. Not a list"
+    _assert_fence_context(tmp_path, prefix, "   ", "")
+
+
+@pytest.mark.parametrize("quote", ["", "> "])
+@pytest.mark.parametrize("first", ["- <!-- note", "- Intro <!-- note"])
+def test_html_in_replacement_item_prevents_lazy_paragraph(tmp_path, first, quote):
+    lines = [first, "- <div>", "  hidden", "  -->", "ordinary paragraph"]
+    prefix = "\n".join(quote + line for line in lines)
+    _assert_fence_context(tmp_path, prefix, quote + "   ", quote)
+
+
+def test_raw_tag_inside_standalone_comment_does_not_start_html_block(tmp_path):
+    _assert_fence_context(tmp_path, "<!-- note\n<pre>\n-->", "", "")
+
+
+@pytest.mark.parametrize("indent", ["    ", "\t"])
+def test_indented_code_comment_does_not_suppress_outdented_prose(tmp_path, indent):
+    prefix = f"{indent}<!-- note\n--> visible paragraph\n2. Not a list"
+    _assert_fence_context(tmp_path, prefix, "   ", "")
+
+
+@pytest.mark.parametrize("quote", ["", "> "])
+@pytest.mark.parametrize("marker", ["- ", "1. "])
+def test_delayed_comment_opener_in_replacement_item(tmp_path, quote, marker):
+    indent = " " * len(marker)
+    lines = ["- <!-- first", marker + "Other", indent + "<!-- second",
+             indent + "hidden", indent + "-->", "ordinary paragraph"]
+    _assert_fence_context(tmp_path, "\n".join(quote + line for line in lines), quote + "   ", quote)
+
+
+@pytest.mark.parametrize("space", ["\u00a0", "\u2003"])
+def test_unicode_whitespace_is_not_comment_indentation(tmp_path, space):
+    prefix = f"{space}<!-- note\n--> visible paragraph\n2. Not a list"
+    _assert_fence_context(tmp_path, prefix, "   ", "")
+
+
+@pytest.mark.parametrize("label", ["\u00a0", " \u2003\t", "a\u00a0"])
+def test_reference_requires_non_whitespace_label(tmp_path, label):
+    prefix = f"[{label}]: /url\n2. Item"
+    _assert_fence_context(tmp_path, prefix, "   ", "     " if label.strip() else "")
+
+
+@pytest.mark.parametrize("quote", ["", "> "])
+@pytest.mark.parametrize("block", ["# Heading", "---"])
+def test_hidden_block_ends_replacement_paragraph(tmp_path, quote, block):
+    lines = ["- <!-- note", "- Other", "  " + block, "-->", "ordinary paragraph"]
+    prefix = "\n".join(quote + line for line in lines)
+    _assert_fence_context(tmp_path, prefix, quote + "   ", quote)
+
+
+@pytest.mark.parametrize("blank", ["", "  ", "\n"])
+def test_inline_close_after_blank_starts_raw_paragraph(tmp_path, blank):
+    prefix = f"Intro <!-- note\n{blank}\n-->\n2. Not a list"
+    _assert_fence_context(tmp_path, prefix, "   ", "")
+
+
+@pytest.mark.parametrize("quote", ["", "> "])
+def test_hidden_html_item_cannot_start_lazy_paragraph(tmp_path, quote):
+    lines = ["- <!-- note", "- <div>", "  hidden", "  -->", "ordinary paragraph"]
+    _assert_fence_context(tmp_path, "\n".join(quote + line for line in lines), quote + "   ", quote)
+
+
+@pytest.mark.parametrize("marker", ["~~~", "`" * 3])
+def test_inline_comment_fence_contains_raw_html(tmp_path, marker):
+    prefix = f"Intro <!-- note\n{marker}html\n<pre>\n{marker}\n-->"
+    _assert_fence_context(tmp_path, prefix, "", "")
+
+
+@pytest.mark.parametrize("space", ["\u00a0", "\u2003"])
+def test_non_ascii_space_in_reference_destination(tmp_path, space):
+    prefix = f"- <!-- note\n- [ref]: /two{space}words\n-->\nordinary paragraph"
+    _assert_fence_context(tmp_path, prefix, "   ", "")
+
+
+def test_unclosed_hidden_fence_stops_at_comment_end(tmp_path):
+    _assert_fence_context(tmp_path, "Intro <!-- note\n~~~html\n<pre>\n--> visible", "", "")
+
+
+@pytest.mark.parametrize("char", [" ", "\t", "\x01", "\x7f"])
+def test_bare_reference_rejects_ascii_space_and_control_characters(char):
+    from docs_search.index import _is_link_definition
+
+    assert not _is_link_definition(f"[ref]: /two{char}words")
+
+
+@pytest.mark.parametrize("destination", ["/a>b", "/a<b", ">path"])
+def test_bare_reference_with_angle_brackets_ends_list_paragraph(tmp_path, destination):
+    prefix = f"- <!-- note\n- [ref]: {destination}\n-->\nordinary paragraph"
+    _assert_fence_context(tmp_path, prefix, "   ", "")
+
+
+def test_unclosed_angle_destination_is_not_a_bare_reference():
+    from docs_search.index import _is_link_definition
+
+    assert not _is_link_definition("[ref]: <unfinished")
+
+
+@pytest.mark.parametrize("space", ["\u00a0", "\u2003"])
+def test_unicode_space_keeps_inline_comment_in_list_paragraph(tmp_path, space):
+    prefix = f"- Item <!-- note\n{space}\nlazy\n  -->"
+    _assert_fence_context(tmp_path, prefix, "    ", "  ")
+
+
+@pytest.mark.parametrize("suffix", ["===\nlazy\n  -->", "  # Heading\n  -->\nordinary paragraph"])
+def test_inline_comment_retains_lazy_list_prose(tmp_path, suffix):
+    _assert_fence_context(tmp_path, "- Item <!-- note\n" + suffix, "    ", "  ")
+
+
+def test_root_inline_closer_after_heading_starts_prose(tmp_path):
+    _assert_fence_context(tmp_path, "Intro <!-- note\n# Hidden\n-->\n2. Not a list", "   ", "")
+
+
+@pytest.mark.parametrize("marker", ["- ", "1. ", "> "])
+def test_hidden_container_fence_does_not_start_raw_html(tmp_path, marker):
+    indent = marker if marker == "> " else " " * len(marker)
+    prefix = f"Intro <!-- note\n{marker}~~~html\n{indent}<pre>\n{indent}~~~\n-->"
+    _assert_fence_context(tmp_path, prefix, "", "")
+
+
+@pytest.mark.parametrize("marker", ["- ", "1. "])
+def test_hidden_list_item_before_example_fence(tmp_path, marker):
+    indent = " " * len(marker)
+    prefix = f"Intro <!-- note\n{marker}Example\n{indent}  ~~~html\n{indent}<pre>\n{indent}~~~\n-->"
+    _assert_fence_context(tmp_path, prefix, "", "")
+
+
+@pytest.mark.parametrize("space", ["\u00a0", "\u2003"])
+def test_hidden_equals_with_unicode_space_keeps_lazy_prose(tmp_path, space):
+    prefix = f"- Item <!-- note\n  ==={space}\nlazy\n  -->"
+    _assert_fence_context(tmp_path, prefix, "    ", "  ")
