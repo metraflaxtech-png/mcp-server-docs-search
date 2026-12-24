@@ -18,6 +18,17 @@ Your agent should read *your* docs before it guesses. Point this server at a `do
 
 ## Quick start (under a minute)
 
+Install the [v0.5.0 release wheel](https://github.com/metraflaxtech-png/mcp-server-docs-search/releases/tag/v0.5.0) with `uv` (no source build):
+
+```bash
+uv tool install https://github.com/metraflaxtech-png/mcp-server-docs-search/releases/download/v0.5.0/mcp_server_docs_search-0.5.0-py3-none-any.whl
+mcp-server-docs-search --version
+```
+
+If the command is not on your PATH yet, run `uv tool update-shell` and open a new shell.
+
+To install or try the development version from source instead:
+
 ```bash
 pipx install git+https://github.com/metraflaxtech-png/mcp-server-docs-search.git
 # or: uvx --from git+https://github.com/metraflaxtech-png/mcp-server-docs-search.git mcp-server-docs-search --help
@@ -57,16 +68,16 @@ one at line 15; a search for `2.0rc1` finds pip 26.0 at line 49 instead. A sourc
 reference opens that exact hit. If the document changes, it asks you to search
 again instead of silently opening neighboring text.
 
-From an empty directory, run these commands in a POSIX shell with Git, curl, and Python 3.10+.
-The script fetches the [pinned pip changelog](https://github.com/pypa/pip/blob/5fe4ea4f24cd9756316a4b5ef05daa15d84f7d0c/NEWS.rst#L49)
+From an empty directory, run these commands in a POSIX shell with curl and Python 3.10+.
+No Git checkout or MCP client is needed. The script fetches the [pinned pip changelog](https://github.com/pypa/pip/blob/5fe4ea4f24cd9756316a4b5ef05daa15d84f7d0c/NEWS.rst#L49)
 into a temporary directory.
 
 ```sh
 python3 -m venv .venv
 . ./.venv/bin/activate
-git clone --depth 1 --branch v0.5.0 https://github.com/metraflaxtech-png/mcp-server-docs-search.git docs-search-demo
-python -m pip install ./docs-search-demo
-sh docs-search-demo/examples/pip-source-ref.sh
+python -m pip install --no-index --no-deps https://github.com/metraflaxtech-png/mcp-server-docs-search/releases/download/v0.5.0/mcp_server_docs_search-0.5.0-py3-none-any.whl
+curl -fsSL https://raw.githubusercontent.com/metraflaxtech-png/mcp-server-docs-search/v0.5.0/examples/pip-source-ref.sh -o pip-source-ref.sh
+sh pip-source-ref.sh
 ```
 
 Use `search --source-refs` and pass the returned path and reference to
